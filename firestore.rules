@@ -1,0 +1,369 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'shaiknasimoon09@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isModerator() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'moderator'
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'mfaEnabled', 'locationConsent', 'telemetryConsent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'mfaEnabled', 'locationConsent', 'telemetryConsent', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.role in ['user', 'moderator', 'admin']
+        && data.mfaEnabled is bool
+        && data.locationConsent is bool
+        && data.telemetryConsent is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrustedContact(data) {
+      return data.keys().hasAll(['userId', 'name', 'relationship', 'phone', 'consentGranted', 'canReceiveSOS', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'relationship', 'phone', 'email', 'consentGranted', 'canReceiveSOS', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 60
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 32
+        && (!('email' in data) || (data.email is string && data.email.size() <= 180))
+        && data.consentGranted is bool
+        && data.canReceiveSOS is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJourney(data) {
+      return data.keys().hasAll(['userId', 'originName', 'destinationName', 'originLat', 'originLng', 'destLat', 'destLng', 'routeType', 'status', 'shareConsent', 'deviationDetected', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'originName', 'destinationName', 'originLat', 'originLng', 'destLat', 'destLng', 'routeType', 'status', 'shareConsent', 'expectedArrivalAt', 'deviationDetected', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.originName is string && data.originName.size() >= 1 && data.originName.size() <= 160
+        && data.destinationName is string && data.destinationName.size() >= 1 && data.destinationName.size() <= 160
+        && data.originLat is number && data.originLng is number
+        && data.destLat is number && data.destLng is number
+        && data.routeType in ['safest', 'balanced', 'fastest']
+        && data.status in ['planned', 'active', 'deviated', 'completed', 'cancelled']
+        && data.shareConsent is bool
+        && (!('expectedArrivalAt' in data) || (data.expectedArrivalAt is string && data.expectedArrivalAt.size() <= 64))
+        && data.deviationDetected is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll(['eventId', 'reporterUid', 'isAnonymous', 'category', 'description', 'locationName', 'lat', 'lng', 'occurredAt', 'verificationStatus', 'reportSource', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'reporterUid', 'isAnonymous', 'category', 'description', 'locationName', 'lat', 'lng', 'occurredAt', 'verificationStatus', 'reportSource', 'aiCategory', 'aiConfidence', 'duplicateScore', 'payloadHash', 'createdAt', 'updatedAt'])
+        && isValidId(data.eventId)
+        && isValidId(data.reporterUid)
+        && data.isAnonymous is bool
+        && data.category in ['harassment', 'suspicious_activity', 'poor_lighting', 'road_obstruction', 'unsafe_public_area', 'other']
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1500
+        && data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 160
+        && data.lat is number && data.lng is number
+        && data.occurredAt is string && data.occurredAt.size() <= 64
+        && data.verificationStatus in ['pending', 'verified', 'flagged_duplicate', 'rejected']
+        && data.reportSource in ['community', 'moderator', 'official']
+        && (!('aiCategory' in data) || (data.aiCategory is string && data.aiCategory.size() <= 64))
+        && (!('aiConfidence' in data) || data.aiConfidence is number)
+        && (!('duplicateScore' in data) || data.duplicateScore is number)
+        && (!('payloadHash' in data) || (data.payloadHash is string && data.payloadHash.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyAlert(data) {
+      return data.keys().hasAll(['eventId', 'userId', 'lat', 'lng', 'message', 'recipientCount', 'deliveryStatus', 'localAlarmTriggered', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'userId', 'lat', 'lng', 'locationName', 'message', 'recipientCount', 'deliveryStatus', 'localAlarmTriggered', 'payloadHash', 'createdAt', 'updatedAt'])
+        && isValidId(data.eventId)
+        && isValidId(data.userId)
+        && data.lat is number && data.lng is number
+        && (!('locationName' in data) || (data.locationName is string && data.locationName.size() <= 160))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 50
+        && data.deliveryStatus in ['prepared', 'queued', 'sent', 'delivered', 'acknowledged']
+        && data.localAlarmTriggered is bool
+        && (!('payloadHash' in data) || (data.payloadHash is string && data.payloadHash.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRouteHistory(data) {
+      return data.keys().hasAll(['userId', 'originName', 'destinationName', 'algorithm', 'riskLevel', 'distanceKm', 'estimatedMinutes', 'confidence', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'originName', 'destinationName', 'algorithm', 'riskLevel', 'distanceKm', 'estimatedMinutes', 'confidence', 'createdAt'])
+        && isValidId(data.userId)
+        && data.originName is string && data.originName.size() >= 1 && data.originName.size() <= 160
+        && data.destinationName is string && data.destinationName.size() >= 1 && data.destinationName.size() <= 160
+        && data.algorithm in ['astar', 'dijkstra']
+        && data.riskLevel in ['low', 'moderate', 'high']
+        && data.distanceKm is number && data.estimatedMinutes is number && data.confidence is number
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIncidentVerification(data) {
+      return data.keys().hasAll(['incidentId', 'reviewerUid', 'decision', 'createdAt'])
+        && data.keys().hasOnly(['incidentId', 'reviewerUid', 'decision', 'notes', 'similarityScore', 'createdAt'])
+        && isValidId(data.incidentId)
+        && isValidId(data.reviewerUid)
+        && data.decision in ['verified', 'flagged_duplicate', 'rejected']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('similarityScore' in data) || data.similarityScore is number)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'action', 'resourceType', 'resourceId', 'entryHash', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'action', 'resourceType', 'resourceId', 'prevHash', 'entryHash', 'createdAt'])
+        && isValidId(data.userId)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.resourceType is string && data.resourceType.size() >= 1 && data.resourceType.size() <= 64
+        && data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128
+        && (!('prevHash' in data) || (data.prevHash is string && data.prevHash.size() <= 128))
+        && data.entryHash is string && data.entryHash.size() >= 32 && data.entryHash.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSyncRecord(data) {
+      return data.keys().hasAll(['userId', 'eventId', 'entityType', 'syncStatus', 'payloadHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'eventId', 'entityType', 'syncStatus', 'payloadHash', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.eventId)
+        && data.entityType in ['incident', 'emergency_alert', 'journey', 'trusted_contact']
+        && data.syncStatus in ['synced', 'conflict_resolved']
+        && data.payloadHash is string && data.payloadHash.size() >= 32 && data.payloadHash.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId) && isVerifiedUser() && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidProfile(incoming()) && (
+        isAdmin() || (
+          isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'mfaEnabled', 'locationConsent', 'telemetryConsent', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /trusted_contacts/{contactId} {
+      allow get: if isValidId(contactId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(contactId) && isVerifiedUser()
+        && isValidTrustedContact(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contactId) && isVerifiedUser() && isValidTrustedContact(incoming()) && (
+        isAdmin() || (
+          isOwner(existing().userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relationship', 'phone', 'email', 'consentGranted', 'canReceiveSOS', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(contactId) && isVerifiedUser() && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /journeys/{journeyId} {
+      allow get: if isValidId(journeyId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(journeyId) && isVerifiedUser()
+        && isValidJourney(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status in ['planned', 'active']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(journeyId) && isVerifiedUser() && isValidJourney(incoming()) && (
+        isAdmin() || (
+          isOwner(existing().userId)
+          && !(existing().status in ['completed', 'cancelled'])
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'shareConsent', 'expectedArrivalAt', 'deviationDetected', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(journeyId) && isVerifiedUser() && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && isSignedIn() && (
+        existing().verificationStatus == 'verified' ||
+        isOwner(existing().reporterUid) ||
+        isModerator()
+      );
+      allow list: if isSignedIn() && (
+        existing().verificationStatus == 'verified' ||
+        existing().reporterUid == request.auth.uid ||
+        isModerator()
+      );
+      allow create: if isValidId(incidentId) && isVerifiedUser()
+        && isValidIncident(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().verificationStatus in ['pending', 'flagged_duplicate']
+        && incoming().reportSource == 'community'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(incidentId) && isVerifiedUser() && isValidIncident(incoming()) && (
+        (
+          isModerator()
+          && incoming().reporterUid == existing().reporterUid
+          && incoming().eventId == existing().eventId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt'])
+        ) || (
+          isOwner(existing().reporterUid)
+          && existing().verificationStatus == 'pending'
+          && incoming().reporterUid == existing().reporterUid
+          && incoming().eventId == existing().eventId
+          && incoming().verificationStatus == existing().verificationStatus
+          && incoming().reportSource == existing().reportSource
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'category', 'locationName', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(incidentId) && isAdmin();
+    }
+
+    match /emergency_alerts/{alertId} {
+      allow get: if isValidId(alertId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(alertId) && isVerifiedUser()
+        && isValidEmergencyAlert(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().deliveryStatus in ['prepared', 'queued', 'sent']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(alertId) && isVerifiedUser() && isValidEmergencyAlert(incoming()) && (
+        isAdmin() || (
+          isOwner(existing().userId)
+          && existing().deliveryStatus != 'acknowledged'
+          && incoming().userId == existing().userId
+          && incoming().eventId == existing().eventId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    match /route_history/{routeId} {
+      allow get: if isValidId(routeId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(routeId) && isVerifiedUser()
+        && isValidRouteHistory(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(routeId) && isVerifiedUser() && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /incident_verifications/{verificationId} {
+      allow get: if isValidId(verificationId) && isModerator();
+      allow list: if isModerator();
+      allow create: if isValidId(verificationId) && isModerator()
+        && isValidIncidentVerification(incoming())
+        && incoming().reviewerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/incidents/$(incoming().incidentId));
+      allow update, delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId) && isVerifiedUser()
+        && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /sync_queue/{syncId} {
+      allow get: if isValidId(syncId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(syncId) && isVerifiedUser()
+        && isValidSyncRecord(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(syncId) && isVerifiedUser() && isValidSyncRecord(incoming())
+        && isOwner(existing().userId)
+        && incoming().userId == existing().userId
+        && incoming().eventId == existing().eventId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['syncStatus', 'updatedAt']);
+      allow delete: if isValidId(syncId) && isVerifiedUser() && (isOwner(existing().userId) || isAdmin());
+    }
+
+    // Startup connection validation probe
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

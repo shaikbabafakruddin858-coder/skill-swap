@@ -1,0 +1,6 @@
+{
+  "name": "SafeRoute X",
+  "description": "Intelligence in Every Journey. Security at Every Step. AI-powered, cybersecure, and offline-first personal safety and navigation platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

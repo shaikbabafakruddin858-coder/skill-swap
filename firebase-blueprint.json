@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account, security preferences, and least-privilege role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["user", "moderator", "admin"] },
+        "mfaEnabled": { "type": "boolean" },
+        "locationConsent": { "type": "boolean" },
+        "telemetryConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "mfaEnabled", "locationConsent", "telemetryConsent", "createdAt", "updatedAt"]
+    },
+    "TrustedContact": {
+      "title": "Trusted Contact",
+      "description": "Consent-verified emergency and journey-sharing contact belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "relationship": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "consentGranted": { "type": "boolean" },
+        "canReceiveSOS": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "relationship", "phone", "consentGranted", "canReceiveSOS", "createdAt", "updatedAt"]
+    },
+    "Journey": {
+      "title": "Journey",
+      "description": "Active or completed tracked journey with consent-based sharing and deviation status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "destinationName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "originLat": { "type": "number" },
+        "originLng": { "type": "number" },
+        "destLat": { "type": "number" },
+        "destLng": { "type": "number" },
+        "routeType": { "type": "string", "enum": ["safest", "balanced", "fastest"] },
+        "status": { "type": "string", "enum": ["planned", "active", "deviated", "completed", "cancelled"] },
+        "shareConsent": { "type": "boolean" },
+        "expectedArrivalAt": { "type": "string", "maxLength": 64 },
+        "deviationDetected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "originName", "destinationName", "originLat", "originLng", "destLat", "destLng", "routeType", "status", "shareConsent", "deviationDetected", "createdAt", "updatedAt"]
+    },
+    "Incident": {
+      "title": "Safety Incident",
+      "description": "Community-submitted safety report with AI classification and verification status.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isAnonymous": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["harassment", "suspicious_activity", "poor_lighting", "road_obstruction", "unsafe_public_area", "other"] },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "locationName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "occurredAt": { "type": "string", "maxLength": 64 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "flagged_duplicate", "rejected"] },
+        "reportSource": { "type": "string", "enum": ["community", "moderator", "official"] },
+        "aiCategory": { "type": "string", "maxLength": 64 },
+        "aiConfidence": { "type": "number" },
+        "duplicateScore": { "type": "number" },
+        "payloadHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "reporterUid", "isAnonymous", "category", "description", "locationName", "lat", "lng", "occurredAt", "verificationStatus", "reportSource", "createdAt", "updatedAt"]
+    },
+    "EmergencyAlert": {
+      "title": "Emergency SOS Alert",
+      "description": "User-triggered SOS dispatch record with delivery status lifecycle.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "locationName": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "recipientCount": { "type": "number" },
+        "deliveryStatus": { "type": "string", "enum": ["prepared", "queued", "sent", "delivered", "acknowledged"] },
+        "localAlarmTriggered": { "type": "boolean" },
+        "payloadHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "userId", "lat", "lng", "message", "recipientCount", "deliveryStatus", "localAlarmTriggered", "createdAt", "updatedAt"]
+    },
+    "RouteHistory": {
+      "title": "Route History",
+      "description": "Evaluated and selected route cost breakdown for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "destinationName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "algorithm": { "type": "string", "enum": ["astar", "dijkstra"] },
+        "riskLevel": { "type": "string", "enum": ["low", "moderate", "high"] },
+        "distanceKm": { "type": "number" },
+        "estimatedMinutes": { "type": "number" },
+        "confidence": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "originName", "destinationName", "algorithm", "riskLevel", "distanceKm", "estimatedMinutes", "confidence", "createdAt"]
+    },
+    "IncidentVerification": {
+      "title": "Incident Verification",
+      "description": "Moderator review decision and duplicate similarity evidence for an incident.",
+      "type": "object",
+      "properties": {
+        "incidentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "decision": { "type": "string", "enum": ["verified", "flagged_duplicate", "rejected"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "similarityScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["incidentId", "reviewerUid", "decision", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Tamper-Evident Audit Log",
+      "description": "Append-only SHA-256 hash-chained security and synchronization audit entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "resourceType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "prevHash": { "type": "string", "maxLength": 128 },
+        "entryHash": { "type": "string", "minLength": 32, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "resourceType", "resourceId", "entryHash", "createdAt"]
+    },
+    "SyncQueueRecord": {
+      "title": "Synchronization Queue Record",
+      "description": "Cloud-synced record tracking idempotent offline-to-online event reconciliation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["incident", "emergency_alert", "journey", "trusted_contact"] },
+        "syncStatus": { "type": "string", "enum": ["synced", "conflict_resolved"] },
+        "payloadHash": { "type": "string", "minLength": 32, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "entityType", "syncStatus", "payloadHash", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and role assignment (owner/admin readable only)."
+    },
+    "/trusted_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/TrustedContact" },
+      "description": "Owner-scoped trusted contacts with explicit SOS/sharing consent flags."
+    },
+    "/journeys/{journeyId}": {
+      "schema": { "$ref": "#/entities/Journey" },
+      "description": "Owner-scoped active and historical journeys."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Safety incident submissions (verified items visible to signed-in users; pending/flagged visible to reporter and moderators)."
+    },
+    "/emergency_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/EmergencyAlert" },
+      "description": "Owner-scoped emergency SOS alert dispatches."
+    },
+    "/route_history/{routeId}": {
+      "schema": { "$ref": "#/entities/RouteHistory" },
+      "description": "Owner-scoped evaluated route selections."
+    },
+    "/incident_verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/IncidentVerification" },
+      "description": "Moderator and administrator incident review decisions."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only SHA-256 hash-chained audit logs."
+    },
+    "/sync_queue/{syncId}": {
+      "schema": { "$ref": "#/entities/SyncQueueRecord" },
+      "description": "Idempotent offline-to-online sync ledger keyed by unique eventId."
+    }
+  }
+}
